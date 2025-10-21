@@ -62,7 +62,7 @@
 
 static struct rockchip_spi_priv *spi_bus;
 
-
+#define CRC_MODE 16  
 
 static uint64_t nano_time(void)
 {
@@ -406,6 +406,24 @@ uint8_t crc8(uint8_t *data, uint16_t length)
     return crc;
 }
 
+static uint16_t crc16(const uint8_t* d, uint16_t len)
+{
+	uint16_t crc = 0x0000; // Initial value
+
+	while (len--) {
+		crc ^= (*d++) << 8; // XOR the next byte into the upper bits of crc
+		for (uint8_t i = 0; i < 8; ++i) {
+			if (crc & 0x8000) { // Check the most significant bit
+				crc = (crc << 1) ^ 0x1021; // Shift left and apply polynomial
+			}
+			else {
+				crc <<= 1; // Just shift left
+			}
+		}
+	}
+	return crc;
+}
+
 Transfer SpiSend_frame, SpiRecv_frame;
 uint8_t cal_crc;
 uint64_t crc_err_cnt=0;
@@ -486,7 +504,13 @@ int crc0_count;
 Transfer tempRecv;
 int SpiDataUpdate_crc()                            //crc校验
 {
-    SpiSend_frame.crc = crc8((uint8_t*)&SpiSend_frame, sizeof(SpiSend_frame)-1);
+    //SpiSend_frame.crc = crc8((uint8_t*)&SpiSend_frame, sizeof(SpiSend_frame)-1);
+	#if (CRC_MODE == 8)
+		SpiSend_frame.crc = crc8((uint8_t*)&SpiSend_frame, sizeof(SpiSend_frame) - 1));
+	#elif (CRC_MODE == 16)
+		SpiSend_frame.crc = crc16((uint8_t*)&SpiSend_frame, sizeof(SpiSend_frame) - sizeof(SpiSend_frame.crc));
+	#endif
+
 
 	ret = rockchip_spi_xfer(0, sizeof(Transfer), (void*)&SpiSend_frame, (void*)&tempRecv, SPI_XFER_ONCE);
 	if (ret) {
@@ -500,7 +524,12 @@ int SpiDataUpdate_crc()                            //crc校验
 		crc0_count++;
 	}
 
-    cal_crc = crc8((uint8_t*)&tempRecv, sizeof(tempRecv)-1);
+    //cal_crc = crc8((uint8_t*)&tempRecv, sizeof(tempRecv)-1);
+	#if (CRC_MODE == 8)
+		cal_crc = crc8((uint8_t*)&tempRecv, sizeof(tempRecv) - 1);
+	#elif (CRC_MODE == 16)
+		cal_crc = crc16((uint8_t*)&tempRecv, sizeof(tempRecv) - sizeof(tempRecv.crc));
+	#endif
 
 	if (cal_crc != tempRecv.crc)
 	{
@@ -530,7 +559,12 @@ int SpiDataUpdate_out_test()                    //io输出测试
 		Transfer SpiSend_frame_out;
 		SpiSend_frame_out.Io_Out = IO_OUT_VALUE;
 		SpiSend_frame_out.zero = 1;
-		SpiSend_frame_out.crc = crc8((uint8_t*)&SpiSend_frame_out, sizeof(SpiSend_frame_out) - 1);
+		//SpiSend_frame_out.crc = crc8((uint8_t*)&SpiSend_frame_out, sizeof(SpiSend_frame_out) - 1);
+		#if (CRC_MODE == 8)
+				SpiSend_frame_out.crc = crc8((uint8_t*)&SpiSend_frame_out, sizeof(SpiSend_frame_out) - 1);
+		#elif (CRC_MODE == 16)
+				SpiSend_frame_out.crc = crc16((uint8_t*)&SpiSend_frame_out, sizeof(SpiSend_frame_out) - sizeof(SpiSend_frame_out.crc));
+		#endif
 
 		ret = rockchip_spi_xfer(0, sizeof(Transfer), (void*)&SpiSend_frame_out, (void*)&tempRecv_out_test, SPI_XFER_ONCE);
 		if (ret) {
@@ -539,7 +573,13 @@ int SpiDataUpdate_out_test()                    //io输出测试
 			return -1;
 		}
 
-		cal_crc = crc8((uint8_t*)&tempRecv_out_test, sizeof(tempRecv_out_test) - 1);
+		//cal_crc = crc8((uint8_t*)&tempRecv_out_test, sizeof(tempRecv_out_test) - 1);
+		#if (CRC_MODE == 8)
+				cal_crc = crc8((uint8_t*)&tempRecv_out_test, sizeof(tempRecv_out_test) - 1);
+		#elif (CRC_MODE == 16)
+				cal_crc = crc16((uint8_t*)&tempRecv_out_test, sizeof(tempRecv_out_test) - sizeof(tempRecv_out_test.crc));
+		#endif
+
 		if (cal_crc != tempRecv_out_test.crc)
 		{
 			crc_err_cnt++;
@@ -569,7 +609,12 @@ Transfer tempRecv_in_test;
 int SpiDataUpdate_in_test()                     //IO板输入测试
 {
 	Transfer SpiSend_frame_in;
-	SpiSend_frame_in.crc = crc8((uint8_t*)&SpiSend_frame_in, sizeof(SpiSend_frame_in) - 1);
+	//SpiSend_frame_in.crc = crc8((uint8_t*)&SpiSend_frame_in, sizeof(SpiSend_frame_in) - 1);
+	#if (CRC_MODE == 8)
+		SpiSend_frame_in.crc = crc8((uint8_t*)&SpiSend_frame_in, sizeof(SpiSend_frame_in) - 1);
+	#elif (CRC_MODE == 16)
+		SpiSend_frame_in.crc = crc16((uint8_t*)&SpiSend_frame_in, sizeof(SpiSend_frame_in) - sizeof(SpiSend_frame_in.crc));
+	#endif
 
 	ret = rockchip_spi_xfer(0, sizeof(Transfer), (void*)&SpiSend_frame_in, (void*)&tempRecv_in_test, SPI_XFER_ONCE);
 	if (ret) {
@@ -578,7 +623,12 @@ int SpiDataUpdate_in_test()                     //IO板输入测试
 		return -1;
 	}
 
-	cal_crc = crc8((uint8_t*)&tempRecv_in_test, sizeof(tempRecv_in_test) - 1);
+	//cal_crc = crc8((uint8_t*)&tempRecv_in_test, sizeof(tempRecv_in_test) - 1);
+	#if (CRC_MODE == 8)
+		cal_crc = crc8((uint8_t*)&tempRecv_in_test, sizeof(tempRecv_in_test) - 1);
+	#elif (CRC_MODE == 16)
+		cal_crc = crc16((uint8_t*)&tempRecv_in_test, sizeof(tempRecv_in_test) - sizeof(tempRecv_in_test.crc));
+	#endif
 
 	if (cal_crc != tempRecv_in_test.crc)
 	{
@@ -611,7 +661,12 @@ int SpiDataUpdate_sensor_test()                     //IO传感器测试
 {
 	Transfer SpiSend_frame_sensor;
 	//SpiSend_frame_sensor.Io_Out = 0xfff;
-	SpiSend_frame_sensor.crc = crc8((uint8_t*)&SpiSend_frame_sensor, sizeof(SpiSend_frame_sensor) - 1);
+	//SpiSend_frame_sensor.crc = crc8((uint8_t*)&SpiSend_frame_sensor, sizeof(SpiSend_frame_sensor) - 1);
+	#if (CRC_MODE == 8)
+		SpiSend_frame_sensor.crc = crc8((uint8_t*)&SpiSend_frame_sensor, sizeof(SpiSend_frame_sensor) - 1);
+	#elif (CRC_MODE == 16)
+		SpiSend_frame_sensor.crc = crc16((uint8_t*)&SpiSend_frame_sensor, sizeof(SpiSend_frame_sensor) - sizeof(SpiSend_frame_sensor.crc));
+	#endif
 
 	ret = rockchip_spi_xfer(0, sizeof(Transfer), (void*)&SpiSend_frame_sensor, (void*)&tempRecv_sensor_test, SPI_XFER_ONCE);
 	if (ret) {
@@ -620,7 +675,12 @@ int SpiDataUpdate_sensor_test()                     //IO传感器测试
 		return -1;
 	}
 
-	cal_crc = crc8((uint8_t*)&tempRecv_sensor_test, sizeof(tempRecv_sensor_test) - 1);
+	//cal_crc = crc8((uint8_t*)&tempRecv_sensor_test, sizeof(tempRecv_sensor_test) - 1);
+	#if (CRC_MODE == 8)
+		cal_crc = crc8((uint8_t*)&tempRecv_sensor_test, sizeof(tempRecv_sensor_test) - 1);
+	#elif (CRC_MODE == 16)
+		cal_crc = crc16((uint8_t*)&tempRecv_sensor_test, sizeof(tempRecv_sensor_test) - sizeof(tempRecv_sensor_test.crc));
+	#endif
 
 	if (cal_crc != tempRecv_sensor_test.crc)
 	{
